@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Performance gate: every hook answers adversarial input in bounded, near-linear time.
 // Each template is run with every padding unit repeated to 60 KB and to 250 KB, in-process (analysis
-// time, not process start). Fails when a 250 KB case takes 3 s or more, or when it grows more than
+// time, not process start). Fails when a 250 KB case takes half the watchdog budget (4 s) or more, or when it grows more than
 // 8x over its 60 KB case (linear is about 4x, quadratic about 17x). A new rule in a deny table is
 // covered without touching this file; a new scan view needs one template.
 'use strict';
@@ -72,9 +72,10 @@ const time = (tpl, pad, size) => {
   const v = run(hook, payload);
   return { ms: Number(process.hrtime.bigint() - t0) / 1e6, v };
 };
+const LIMIT_MS = require('./hooks/watchdog.js').BUDGET_MAX_MS / 2;   // 2x headroom; slow CI runners took 3.1-3.2 s on linear cases
 const judge = (tpl, pad) => {
   const a = time(tpl, pad, 60000), b = time(tpl, pad, 250000);
-  const bad = b.ms >= 3000 ? '250 KB took ' + Math.round(b.ms) + ' ms' : a.ms > 100 && b.ms / a.ms >= 8 ? 'grew ' + (b.ms / a.ms).toFixed(1) + 'x' : '';
+  const bad = b.ms >= LIMIT_MS ? '250 KB took ' + Math.round(b.ms) + ' ms' : a.ms > 100 && b.ms / a.ms >= 8 ? 'grew ' + (b.ms / a.ms).toFixed(1) + 'x' : '';
   return { a, b, bad };
 };
 
